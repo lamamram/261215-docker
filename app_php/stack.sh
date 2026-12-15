@@ -57,8 +57,8 @@ docker run \
 # ------------------------------------------------> entrypoint de l'image
 # ------------------------------------------------------------------------> cmd de l'image OU la commande substituée dans le docker run
 # lancer un conteneur exécute la commande générique: /path/to/entrypoint.sh cmd subcmd params ....
-# l'entrypoint peut être vide, dance cas le cmd sera directement exécutée
-# si l'entrypoint existe, il doit exécuter ses propres paramètres ==> exec "$@"
+# l'entrypoint peut être vide, dans ce cas le cmd sera directement exécuté
+# si l'entrypoint existe, il doit exécuter ses propres paramètres à la fin ==> exec "$@"
 
 ## REMARQUE incidente
 
