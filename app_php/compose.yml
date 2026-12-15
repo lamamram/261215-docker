@@ -1,0 +1,74 @@
+networks:
+  app-php:
+    name: app-php # fixe le nom, sinon <dossier>_clé
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.18.0.0/16
+          gateway: 172.18.0.1
+
+
+volumes:
+  data:
+    name: data
+
+
+services:
+  db:
+    container_name: app-php-mariadb
+    image: mariadb:10.11.19-jammy
+    restart: unless-stopped
+    networks:
+      - app-php
+    env_file: .env
+    volumes:
+      - ./mariadb-init.sql:/docker-entrypoint-initdb.d/mariadb-init.sql:ro
+      - data:/var/lib/mysql
+    profiles:
+      - build
+
+  fpm:
+    container_name: app-php-fpm
+    image: php:8.6.0-fpm-trixie
+    restart: unless-stopped
+    networks:
+      - app-php
+    volumes:
+      - ./index.php:/srv/index.php:ro
+      - ./docker-php-entrypoint.sh:/usr/local/bin/docker-php-entrypoint.sh
+    entrypoint: ["docker-php-entrypoint.sh"]
+    command: ["php-fpm"]
+    depends_on:
+      - db
+    profiles:
+      - build
+
+  web:
+    container_name: app-php-nginx
+    image: nginx:stable-trixie-perl
+    restart: unless-stopped
+    networks:
+      - app-php
+    volumes:
+      - ./vhost.conf:/etc/nginx/conf.d/vhost.conf:ro
+    ports:
+      - 8081:80
+    depends_on:
+      - fpm
+    profiles:
+      - build
+  
+
+################## JOBS ###############################
+
+  backup:
+    image: alpine:3.25.0
+    volumes:
+      # accrocher un volume et le monter sur un dossier créé à la volée
+      - data:/data
+      # idem mais pour un bind mount
+      - ./dump:/dump
+    command: ["tar", "-czvf", "/dump/dump.tar.gz", "/data"]
+    profiles:
+      - job # les profiles ne sont que des tags
+    
