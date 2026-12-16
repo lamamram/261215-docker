@@ -1,0 +1,43 @@
+# ordre d'excution
+# 1/ si les images sont en locales
+# 2/ si l'image existe sur le registre public et/ou a le droit de le faire
+# 3/ sinon si build: existe => build
+# mais on peut forcer le build avec docker compose up -d --build
+
+networks:
+  app-java:
+    name: app-java
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.19.0.0/29
+          gateway: 172.19.0.1
+
+services:
+  httpd:
+    build:
+      context: ./httpd
+      # dockerfile: Dockerfile
+    container_name: app-java-httpd
+    image: app-java-httpd:0.1
+    restart: unless-stopped
+    networks:
+      - app-java
+    depends_on:
+      tomcat:
+        condition: service_healthy
+    ports:
+      - 8081:80
+
+  tomcat:
+    build:
+      context: ./tomcat
+      args:
+        # --------------------> Var. env. système !:- default
+        - TOMCAT_VERSION_FULL=${TOMCAT_VERSION_FULL:-9.0.125}
+    container_name: app-java-tomcat
+    image: app-java-tomcat:0.1
+    restart: unless-stopped
+    networks:
+      - app-java
+   # healthcheck existe en externe !!
