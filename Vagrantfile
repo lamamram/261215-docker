@@ -34,6 +34,7 @@ Vagrant.configure(2) do |config|
         v.name = node[:hostname]
         v.customize ["modifyvm", :id, "--ioapic", "on"]
         v.customize ["modifyvm", :id, "--natdnshostresolver1", "on"]
+        v.customize ["modifyvm", :id, "--natpf1", "http,tcp,127.0.0.1,8080,,8080"]
       end
       machine.vm.box = "#{image}"
       machine.vm.hostname = node[:hostname]

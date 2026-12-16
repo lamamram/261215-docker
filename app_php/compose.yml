@@ -11,6 +11,14 @@ networks:
 volumes:
   data:
     name: data
+  nfs-vol-db:
+    name: nfs-vol-db
+    driver: local
+    driver_opts:
+      type: nfs
+      ## vocabulaire NFS
+      o: addr=127.0.0.1,ro
+      device: :/mnt/nfs-dir/initdb.d
 
 
 services:
@@ -22,10 +30,17 @@ services:
       - app-php
     env_file: .env
     volumes:
-      - ./mariadb-init.sql:/docker-entrypoint-initdb.d/mariadb-init.sql:ro
+      - nfs-vol-db:/docker-entrypoint-initdb.d:ro
       - data:/var/lib/mysql
     profiles:
       - build
+    # configuration du logging subsidiaire pour le conteneur MariaDB
+    # écrase la configuration centrale de /etc/docker/daemon.json
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "5m"
+        max-file: "5"
 
   fpm:
     container_name: app-php-fpm
@@ -60,9 +75,11 @@ services:
   
 
 ################## JOBS ###############################
+  # lancer avec docker compose run --rm backup
 
   backup:
     image: alpine:3.25.0
+    network_mode: none # pas besoin de réseau pour çà
     volumes:
       # accrocher un volume et le monter sur un dossier créé à la volée
       - data:/data
