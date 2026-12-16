@@ -57,6 +57,8 @@ services:
       - db
     profiles:
       - build
+    labels:
+      - author="matt"
 
   web:
     container_name: app-php-nginx
