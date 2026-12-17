@@ -40,4 +40,4 @@ services:
     restart: unless-stopped
     networks:
       - app-java
-   # healthcheck existe en externe !!
+   # healthcheck: existe en externe !!
