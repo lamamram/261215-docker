@@ -28,6 +28,10 @@ services:
         condition: service_healthy
     ports:
       - 8081:80
+    develop:
+      watch:
+        - path: ./httpd/java_app.conf
+          action: rebuild
 
   tomcat:
     build:
