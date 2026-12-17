@@ -3,6 +3,7 @@ FROM shakefu/curl-static AS tools
 
 ## utiliser l'image (RUN ...)
 
+## FROM scratch si on veut pas de distrubition
 FROM httpd:2.4.72-trixie
 
 LABEL author="matt"
