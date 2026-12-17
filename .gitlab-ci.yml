@@ -1,0 +1,89 @@
+variables:
+  DOCKER_VERSION: 28
+
+image: docker:${DOCKER_VERSION}-cli
+
+.before_script: &login >
+  echo "$CI_REGISTRY_PASSWORD" | 
+  docker login $CI_REGISTRY 
+  -u $CI_REGISTRY_USER 
+  --password-stdin
+
+stages:
+#  - loading
+  - building
+  - scanning
+
+.load:
+  stage: loading
+  image: curlimages/curl:latest
+  tags: [formation]
+  script:
+    - >
+      curl 
+      -k 
+      --location 
+      --header "JOB-TOKEN: $CI_JOB_TOKEN"
+      "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/sample/staging-rc/sample.war"
+      -o sample.war
+  artifacts:
+    expire_in: "5 minutes"
+    paths:
+      - sample.war
+
+build:
+  stage: building
+  tags: [formation]
+  image: docker:${DOCKER_VERSION}-cli
+  variables:
+    DOCKER_VERSION: 28
+  before_script:
+    - *login
+  script:
+    - docker build -t $CI_REGISTRY_IMAGE/sample:staging-rc --build-arg TOMCAT_VERSION_FULL=9.0.125 .
+    - docker run -d --restart unless-stopped --name test $CI_REGISTRY_IMAGE/sample:staging-rc
+    - sleep 60
+    - docker ps --filter name=test | grep -o "(healthy)"
+    - docker push $CI_REGISTRY_IMAGE/sample:staging-rc
+  after_script:
+    - docker ps --filter name=test && docker rm -f test
+
+scan:
+  stage: scanning
+  variables:
+    # GIT STRATEGY: je ne pas besoin du dépôt git
+    GIT_STRATEGY: none
+    TRIVY_USERNAME: "$CI_REGISTRY_USER"
+    TRIVY_PASSWORD: "$CI_JOB_TOKEN"
+    TRIVY_AUTH_URL: "$CI_REGISTRY"
+    TRIVY_INSECURE: "true"
+    # exit code 1 si vulnérabilités de niveau HIGH ou CRITICAL
+    TRIVY_OPTS: >
+                --exit-code 1
+                --severity CRITICAL
+                --scanners vuln
+                --cache-dir .trivycache/
+  image:
+    name: aquasec/trivy
+    entrypoint: [""]
+  tags: [formation]
+  before_script: [""]
+  script:
+    - >
+      trivy image 
+      $TRIVY_OPTS
+      "$CI_REGISTRY_IMAGE/sample:staging-rc"
+      --format template 
+      --template "@/contrib/junit.tpl" 
+      -o junit-report.xml
+      --parallel 2
+  artifacts:
+    expire_in: "1 hour"
+    reports:
+      junit: junit-report.xml
+  cache:
+    key: trivy
+    paths:
+      - .trivycache/
+    policy: pull-push
+  dependencies: [build]

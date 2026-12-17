@@ -19,7 +19,7 @@ services:
       context: ./httpd
       # dockerfile: Dockerfile
     container_name: app-java-httpd
-    image: app-java-httpd:0.1
+    image: 127.0.0.1:443/app-java-httpd:0.1
     restart: unless-stopped
     networks:
       - app-java

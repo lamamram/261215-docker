@@ -1,0 +1,38 @@
+networks:
+  registry:
+    name: registry
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.0.0/30
+          gateway: 172.20.0.1
+
+volumes:
+  images:
+    name: images
+
+services:
+  registry:
+    image: registry:3
+    container_name: registry
+    ports:
+      - 443:443
+    restart: unless-stopped
+    networks:
+      - registry
+    volumes:
+      - ./certs:/certs:ro
+      - ./auth:/auth:ro
+      # - ./conf:/etc/docker/registry:ro
+      - images:/var/lib/registry
+    environment:
+      REGISTRY_HTTP_ADDR: 0.0.0.0:443
+      REGISTRY_HTTP_TLS_CERTIFICATE: "/certs/registry.crt"
+      REGISTRY_HTTP_TLS_KEY: "/certs/registry.key"
+      REGISTRY_AUTH: htpasswd
+      REGISTRY_AUTH_HTPASSWD_REALM: "Registry Realm"
+      REGISTRY_AUTH_HTPASSWD_PATH: "/auth/htpasswd"
+      
+
+
+
