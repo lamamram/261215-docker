@@ -1,5 +1,5 @@
 variable "REGISTRY" {
-  default = "localhost:5000"
+  default = "127.0.0.1:443"
 }
 
 variable "TAG" {
@@ -10,6 +10,7 @@ variable "NODE_VERSION" {
   default = "22"
 }
 
+# target utilisée par défaut si docker buildx bake ne spécifie pas de target
 group "default" {
   targets = ["dev"]
 }
@@ -22,13 +23,17 @@ target "_common" {
   context    = "."
   dockerfile = "Dockerfile"
   args = {
+    # -------------> utilise la variable ci dessus
     NODE_VERSION = NODE_VERSION
   }
 }
 
+# CE target est la ressource de bake
 target "dev" {
   inherits = ["_common"]
+  # CE target est un stage du Dockerfile
   target   = "dev"
+  # noms des tags générés par cette target
   tags     = ["${REGISTRY}/app-node:dev"]
   output   = ["type=docker"] # ou --load
 }

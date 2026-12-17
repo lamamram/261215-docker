@@ -1,0 +1,90 @@
+# Pipeline Woodpecker (Gitea) : chargement artefact -> build/test -> scan trivy
+#
+# Secrets à créer dans le dépôt (Settings > Secrets) :
+#   registry_host, registry_user, registry_password  (registry Gitea, ex: gitea.local:3000)
+#   artifactory_url, artifactory_user, artifactory_token
+# Le dépôt doit être "Trusted" (volumes) pour monter le socket docker.
+
+variables:
+  - &docker_image docker:28-cli
+  - &docker_sock /var/run/docker.sock:/var/run/docker.sock
+  - &registry_env
+    REGISTRY:
+      from_secret: registry_host
+    REGISTRY_USER:
+      from_secret: registry_user
+    REGISTRY_PASSWORD:
+      from_secret: registry_password
+
+# les steps s'exécutent séquentiellement et partagent le workspace (sample.war reste disponible)
+steps:
+  - name: load
+    image: curlimages/curl:latest
+    environment:
+      ARTIFACTORY_URL:
+        from_secret: artifactory_url
+      ARTIFACTORY_USER:
+        from_secret: artifactory_user
+      ARTIFACTORY_TOKEN:
+        from_secret: artifactory_token
+    commands:
+      - >
+        curl -k --location --fail
+        -u "$ARTIFACTORY_USER:$ARTIFACTORY_TOKEN"
+        "$ARTIFACTORY_URL/artifactory/generic-local/sample/staging-rc/sample.war"
+        -o sample.war
+      - ls -l sample.war
+
+  - name: build
+    image: *docker_image
+    volumes:
+      - *docker_sock
+    environment:
+      <<: *registry_env
+      IMAGE: &image ${CI_REPO_OWNER,,}/sample:staging-rc
+    commands:
+      - echo "$REGISTRY_PASSWORD" | docker login "$REGISTRY" -u "$REGISTRY_USER" --password-stdin
+      - docker build -t "$REGISTRY/$IMAGE" --build-arg TOMCAT_VERSION_FULL=9.0.125 .
+      - docker rm -f test || true
+      - docker run -d --restart unless-stopped --name test "$REGISTRY/$IMAGE"
+      - sleep 60
+      - docker ps --filter name=test | grep -o "(healthy)"
+      - docker push "$REGISTRY/$IMAGE"
+
+  - name: cleanup
+    image: *docker_image
+    volumes:
+      - *docker_sock
+    commands:
+      - docker rm -f test || true
+    when:
+      - status: [success, failure]
+
+  - name: scan
+    image: aquasec/trivy
+    environment:
+      REGISTRY:
+        from_secret: registry_host
+      TRIVY_USERNAME:
+        from_secret: registry_user
+      TRIVY_PASSWORD:
+        from_secret: registry_password
+      TRIVY_INSECURE: "true"
+      TRIVY_CACHE_DIR: .trivycache/
+      IMAGE: *image
+    commands:
+      # exit code 1 si vulnérabilité CRITICAL
+      - >
+        trivy image
+        --exit-code 1
+        --severity CRITICAL
+        --scanners vuln
+        --parallel 2
+        --format template
+        --template "@/contrib/junit.tpl"
+        -o junit-report.xml
+        "$REGISTRY/$IMAGE"
+
+when:
+  - event: [push, manual]
+    branch: ${CI_REPO_DEFAULT_BRANCH}
